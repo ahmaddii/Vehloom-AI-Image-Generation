@@ -8,8 +8,6 @@ import 'package:gal/gal.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shimmer/shimmer.dart';
-import 'package:go_router/go_router.dart';
-import 'package:lottie/lottie.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
@@ -351,19 +349,6 @@ class _ExploreScreenState extends State<ExploreScreen>
                 ),
               ),
             ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          context.push('/ai-art');
-        },
-        backgroundColor: AppColors.coral,
-        child: Lottie.asset(
-          'assets/lottie/AI Assistant.json',
-          width: 48,
-          height: 48,
-          fit: BoxFit.contain,
-        ),
-        tooltip: 'Generate AI Art',
-      ),
       bottomNavigationBar: const AppBottomNavBar(currentIndex: 0),
     );
   }

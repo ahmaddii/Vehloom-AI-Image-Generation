@@ -30,7 +30,6 @@ import 'package:gal/gal.dart';
 import 'explore_screen.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/utils/number_utils.dart';
-import 'package:lottie/lottie.dart';
 import '../../chat/widgets/share_to_chat_bottom_sheet.dart';
 
 // Global RouteObserver instance – register this in MaterialApp/GoRouter
@@ -1238,19 +1237,6 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> with RouteAware {
               ),
             ],
           ),
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          context.push('/ai-art');
-        },
-        backgroundColor: AppColors.coral,
-        tooltip: 'Generate AI Art',
-        child: Lottie.asset(
-          'assets/lottie/AI Assistant.json',
-          width: 48,
-          height: 48,
-          fit: BoxFit.contain,
         ),
       ),
       bottomNavigationBar: const AppBottomNavBar(currentIndex: 0),

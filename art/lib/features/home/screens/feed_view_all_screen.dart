@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
@@ -592,6 +593,55 @@ class _GridArtworkCardState extends State<GridArtworkCard> {
     );
   }
 
+  Future<void> _reportArtwork(ScaffoldMessengerState messenger) async {
+    final bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Report Artwork'),
+        content: const Text(
+          'Does this artwork contain inappropriate content or violate our policies?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Report', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final supabase = Supabase.instance.client;
+      final userId = supabase.auth.currentUser?.id;
+
+      await supabase.from('reports').insert({
+        'reporter_id': userId,
+        'reason': 'Inappropriate Public Artwork',
+        'details': 'Artwork ID: ${widget.artwork.id}, Title: ${widget.artwork.title}, Image URL: ${widget.artwork.imageUrl}',
+        'status': 'pending',
+      });
+
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Artwork reported for review.')),
+      );
+    } catch (e) {
+      debugPrint('Report error: $e');
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Error saving report: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 10),
+        ),
+      );
+    }
+  }
+
   void _showQuickActionsBottomSheet() {
     final messenger = ScaffoldMessenger.of(context);
     showModalBottomSheet(
@@ -773,6 +823,15 @@ class _GridArtworkCardState extends State<GridArtworkCard> {
                       });
                     },
                   ),
+                  _buildListActionItem(
+                    icon: Icons.report_problem_outlined,
+                    iconColor: Colors.red,
+                    title: 'Report Artwork',
+                    onTap: () async {
+                      Navigator.pop(builderContext);
+                      await _reportArtwork(messenger);
+                    },
+                  ),
                   SizedBox(height: MediaQuery.of(sheetContext).padding.bottom + 24),
                 ],
               ),
@@ -860,71 +919,52 @@ class _GridArtworkCardState extends State<GridArtworkCard> {
     showDialog(
       context: context,
       barrierDismissible: false,
+      barrierColor: Colors.black.withOpacity(0.2), // Seamless subtle backdrop
       builder: (dialogContext) {
         return Dialog(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          child: Center(
-            child: Container(
-              width: 220,
-              padding: const EdgeInsets.symmetric(
-                vertical: 28,
-                horizontal: 20,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.creamBg,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.15),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: ValueListenableBuilder<double>(
-                valueListenable: progressNotifier,
-                builder: (context, progress, child) {
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox(
-                            width: 70,
-                            height: 70,
-                            child: CircularProgressIndicator(
-                              value: progress,
-                              strokeWidth: 4,
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                AppColors.coral,
-                              ),
-                              backgroundColor: AppColors.lightGrey,
-                            ),
-                          ),
-                          Text(
-                            '${(progress * 100).toInt()}%',
-                            style: TextStyle(
-                              color: AppColors.black,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
+          insetPadding: const EdgeInsets.symmetric(horizontal: 40),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.65), // Sleek dark glass
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: Colors.white.withOpacity(0.1)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.2),
+                      blurRadius: 20,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        valueColor: AlwaysStoppedAnimation<Color>(AppColors.coral),
                       ),
-                      SizedBox(height: 20),
-                      Text(
-                        'Sharing to Story...',
-                        style: TextStyle(
-                          color: AppColors.black,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 16,
-                        ),
+                    ),
+                    const SizedBox(width: 16),
+                    const Text(
+                      'Adding to Story...',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        letterSpacing: -0.3,
                       ),
-                    ],
-                  );
-                },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1061,26 +1101,38 @@ class _GridArtworkCardState extends State<GridArtworkCard> {
                         ),
                         SizedBox(width: 6),
                         Expanded(
-                          child: Text(
-                            widget.artwork.authorUsername != null
-                                ? (widget.artwork.userId == widget.currentUserId
-                                    ? '@${widget.artwork.authorUsername} (You)'
-                                    : '@${widget.artwork.authorUsername}')
-                                : '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              shadows: [
-                                Shadow(
-                                  offset: Offset(0, 1),
-                                  blurRadius: 3.0,
-                                  color: Colors.black87,
+                          child: Builder(
+                            builder: (context) {
+                              String rawName = (widget.artwork.authorDisplayName?.isNotEmpty == true)
+                                  ? widget.artwork.authorDisplayName!
+                                  : (widget.artwork.authorUsername ?? 'Artist');
+                                  
+                              if (rawName.contains('@')) {
+                                rawName = rawName.split('@').first;
+                              }
+                              
+                              final displayName = widget.artwork.userId == widget.currentUserId
+                                  ? '@$rawName (You)'
+                                  : '@$rawName';
+
+                              return Text(
+                                displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  shadows: [
+                                    Shadow(
+                                      offset: Offset(0, 1),
+                                      blurRadius: 3.0,
+                                      color: Colors.black87,
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -1358,15 +1410,23 @@ class _FeedCommentBottomSheetState extends State<FeedCommentBottomSheet> {
                                         Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Text(
-                                              comment.authorDisplayName ?? (comment.authorUsername != null
-                                                  ? '@${comment.authorUsername}'
-                                                  : 'user'),
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                color: AppColors.coral,
-                                                fontSize: 12.5,
-                                              ),
+                                            Builder(
+                                              builder: (context) {
+                                                String rawName = (comment.authorDisplayName?.isNotEmpty == true)
+                                                    ? comment.authorDisplayName!
+                                                    : (comment.authorUsername ?? 'user');
+                                                if (rawName.contains('@')) {
+                                                  rawName = rawName.split('@').first;
+                                                }
+                                                return Text(
+                                                  rawName,
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    color: AppColors.coral,
+                                                    fontSize: 12.5,
+                                                  ),
+                                                );
+                                              },
                                             ),
                                             if (comment.isVerified) ...[
                                               const SizedBox(width: 4),

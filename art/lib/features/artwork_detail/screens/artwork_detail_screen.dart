@@ -775,21 +775,40 @@ class _ArtworkDetailScreenState extends State<ArtworkDetailScreen> {
                                                       onTap: () => context.push(
                                                         '/profile/${comment.userId}',
                                                       ),
-                                                      child: Text(
-                                                        comment.authorUsername !=
-                                                                null
-                                                            ? (comment.userId ==
-                                                                      _currentUserId
-                                                                  ? '@${comment.authorUsername} (You)'
-                                                                  : '@${comment.authorUsername}')
-                                                            : 'user',
-                                                        style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          color:
-                                                              AppColors.coral,
-                                                          fontSize: 12,
-                                                        ),
+                                                      child: Row(
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        children: [
+                                                          Builder(
+                                                            builder: (context) {
+                                                              String rawName = (comment.authorDisplayName?.isNotEmpty == true)
+                                                                  ? comment.authorDisplayName!
+                                                                  : (comment.authorUsername ?? 'user');
+                                                              if (rawName.contains('@')) {
+                                                                rawName = rawName.split('@').first;
+                                                              }
+                                                              final displayName = comment.userId == _currentUserId
+                                                                  ? '$rawName (You)'
+                                                                  : rawName;
+                                                                  
+                                                              return Text(
+                                                                displayName,
+                                                                style: const TextStyle(
+                                                                  fontWeight: FontWeight.bold,
+                                                                  color: AppColors.coral,
+                                                                  fontSize: 12,
+                                                                ),
+                                                              );
+                                                            },
+                                                          ),
+                                                          if (comment.isVerified) ...[
+                                                            const SizedBox(width: 4),
+                                                            const Icon(
+                                                              Icons.verified,
+                                                              color: Colors.blue,
+                                                              size: 13,
+                                                            ),
+                                                          ],
+                                                        ],
                                                       ),
                                                     ),
                                                     const SizedBox(height: 4),

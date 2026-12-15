@@ -11,7 +11,7 @@ class AuthRepository {
   Stream<AuthState> get authStateChanges => _client.auth.onAuthStateChange;
 
   Future<bool> signInWithGoogle() async {
-    final redirectTo = kIsWeb ? null : 'com.vehloom.app://login-callback';
+    final redirectTo = kIsWeb ? null : 'com.vehloom.art://login-callback';
     return await _client.auth.signInWithOAuth(
       OAuthProvider.google,
       redirectTo: redirectTo,

@@ -6,12 +6,14 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:gal/gal.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:lottie/lottie.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/ai_content_moderation_service.dart';
 import '../widgets/ai_image_generation_loader.dart';
 
 class AiArtGenerationScreen extends StatefulWidget {
@@ -24,9 +26,12 @@ class AiArtGenerationScreen extends StatefulWidget {
 class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
   final TextEditingController _promptController = TextEditingController();
   final FocusNode _promptFocusNode = FocusNode();
+  final AiContentModerationService _moderationService =
+      AiContentModerationService();
   bool _isGenerating = false;
   Uint8List? _generatedImageBytes;
   String? _errorMessage;
+  String _lastPromptUsed = '';
 
   String _selectedAspectRatio = '1:1';
   bool _autoEnhance = true;
@@ -81,15 +86,16 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
       return;
     }
 
-    final lowerPrompt = basePrompt.toLowerCase();
-    final forbiddenRegex = RegExp(
-      r'\b(fuck|shit|bitch|asshole|nude|naked|sex|porn|nsfw|boobs|dick|pussy|vagina|penis)\b',
-    );
-
-    if (forbiddenRegex.hasMatch(lowerPrompt)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("I can't help with it.")));
+    // Layer 1: Instant local pre-filter (keywords, leetspeak, obfuscation, suggestive phrases)
+    final localCheck = _moderationService.checkPromptLocally(basePrompt);
+    if (!localCheck.isAllowed) {
+      setState(() {
+        _generatedImageBytes = null;
+        _errorMessage = localCheck.userMessage;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(localCheck.userMessage)),
+      );
       return;
     }
 
@@ -102,14 +108,34 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
       _isGenerating = true;
       _errorMessage = null;
       _generatedImageBytes = null;
+      _lastPromptUsed = basePrompt;
     });
 
     try {
+      // Layer 2: Semantic AI prompt moderation (catches indirect/euphemistic/non-English prompts)
+      final promptModeration = await _moderationService.moderatePrompt(
+        basePrompt,
+      );
+      if (!mounted) return;
+      if (!promptModeration.isAllowed) {
+        setState(() {
+          _errorMessage = promptModeration.userMessage;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(promptModeration.userMessage)),
+        );
+        return;
+      }
+
       String finalPrompt = basePrompt;
       if (_autoEnhance) {
         finalPrompt =
             '$basePrompt, masterpiece, award-winning, 8k resolution, highly detailed, vivid colors, cinematic lighting, ultra-realistic';
       }
+
+      // Reinforce family-friendly attire and framing
+      finalPrompt +=
+          ', safe for work, SFW, family-friendly, G-rated, fully clothed in modest everyday attire, appropriate for all audiences';
 
       // Add framing hints so the AI centers the subject nicely
       if (_selectedAspectRatio == '9:16') {
@@ -240,6 +266,24 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
           // Binary image output bytes handled directly
         }
 
+        // Layer 3: Post-generation visual safety check (fail-closed)
+        // Inspect the generated image BEFORE it is ever displayed on screen.
+        final imageModeration = await _moderationService.moderateGeneratedImage(
+          imageBytes,
+        );
+        if (!mounted) return;
+
+        if (!imageModeration.isAllowed) {
+          setState(() {
+            _generatedImageBytes = null;
+            _errorMessage = imageModeration.userMessage;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(imageModeration.userMessage)),
+          );
+          return;
+        }
+
         setState(() {
           _generatedImageBytes = imageBytes;
         });
@@ -251,7 +295,7 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
         );
         setState(() {
           _errorMessage =
-              'Hugging Face FLUX Error ($status): $errText';
+              'Unable to generate image right now. Please try again in a moment.';
         });
       }
     } on TimeoutException {
@@ -436,6 +480,117 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
     }
   }
 
+  Future<void> _reportImage() async {
+    if (_generatedImageBytes == null) return;
+    final prompt = _lastPromptUsed.isNotEmpty
+        ? _lastPromptUsed
+        : _promptController.text.trim();
+
+    const reportReasons = [
+      'Sexual or nude content',
+      'Violence or graphic content',
+      'Hate speech or harassment',
+      'Other inappropriate content',
+    ];
+    String selectedReason = reportReasons.first;
+
+    final String? confirmedReason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Report AI Image'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Why are you reporting this AI-generated image? It will be removed immediately.',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              RadioGroup<String>(
+                groupValue: selectedReason,
+                onChanged: (value) {
+                  if (value != null) {
+                    setDialogState(() => selectedReason = value);
+                  }
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: reportReasons
+                      .map(
+                        (reason) => RadioListTile<String>(
+                          value: reason,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          activeColor: AppColors.coral,
+                          title: Text(
+                            reason,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, selectedReason),
+              child: const Text('Report', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmedReason == null) return;
+
+    try {
+      final supabase = Supabase.instance.client;
+      final userId = supabase.auth.currentUser?.id;
+
+      if (userId != null) {
+        await supabase.from('reports').insert({
+          'reporter_id': userId,
+          'reason': 'AI Generated Image: $confirmedReason',
+          'details': 'Prompt used: $prompt',
+          'status': 'pending',
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Thank you. The image has been reported and removed.'),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Report error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('The image has been removed from your screen.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _generatedImageBytes = null;
+          _errorMessage = null;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -460,11 +615,18 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
           if (_generatedImageBytes != null) ...[
             IconButton(
               icon: Icon(Icons.share_rounded, color: AppColors.coral),
+              tooltip: 'Share image',
               onPressed: _shareImage,
             ),
             IconButton(
               icon: Icon(Icons.download_rounded, color: AppColors.coral),
+              tooltip: 'Download image',
               onPressed: _downloadImage,
+            ),
+            IconButton(
+              icon: const Icon(Icons.flag_outlined, color: Colors.redAccent),
+              tooltip: 'Report inappropriate content',
+              onPressed: _reportImage,
             ),
           ],
         ],
@@ -513,19 +675,102 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
                                         ),
                                       )
                                     : _generatedImageBytes != null
-                                    ? SizedBox.expand(
+                                    ? Stack(
                                         key: const ValueKey('image'),
-                                        child: InteractiveViewer(
-                                          clipBehavior: Clip.none,
-                                          child: Image.memory(
-                                            _generatedImageBytes!,
-                                            fit: BoxFit.cover,
-                                            width: double.infinity,
-                                            height: double.infinity,
-                                            filterQuality: FilterQuality.high,
-                                            gaplessPlayback: true,
+                                        fit: StackFit.expand,
+                                        children: [
+                                          InteractiveViewer(
+                                            clipBehavior: Clip.none,
+                                            child: Image.memory(
+                                              _generatedImageBytes!,
+                                              fit: BoxFit.cover,
+                                              width: double.infinity,
+                                              height: double.infinity,
+                                              filterQuality: FilterQuality.high,
+                                              gaplessPlayback: true,
+                                            ),
                                           ),
-                                        ),
+                                          Positioned(
+                                            left: 12,
+                                            right: 12,
+                                            bottom: 12,
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 5,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.black
+                                                        .withValues(alpha: 0.6),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          16,
+                                                        ),
+                                                  ),
+                                                  child: const Text(
+                                                    'AI-generated',
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Material(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.65),
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                  child: InkWell(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          16,
+                                                        ),
+                                                    onTap: _reportImage,
+                                                    child: const Padding(
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                            horizontal: 10,
+                                                            vertical: 5,
+                                                          ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                            Icons.flag_outlined,
+                                                            color: Colors
+                                                                .redAccent,
+                                                            size: 14,
+                                                          ),
+                                                          SizedBox(width: 4),
+                                                          Text(
+                                                            'Report',
+                                                            style: TextStyle(
+                                                              color:
+                                                                  Colors.white,
+                                                              fontSize: 11,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       )
                                     : Padding(
                                         key: const ValueKey('error'),
@@ -605,9 +850,9 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
                                   alignment: WrapAlignment.center,
                                   children: [
                                     _buildPromptSuggestion('Cyberpunk City'),
-                                    _buildPromptSuggestion('Neon Portrait'),
+                                    _buildPromptSuggestion('Fantasy Castle'),
                                     _buildPromptSuggestion('Abstract Flow'),
-                                    _buildPromptSuggestion('Anime Art'),
+                                    _buildPromptSuggestion('Cosmic Galaxy'),
                                     _buildPromptSuggestion('3D Render'),
                                   ],
                                 ),
@@ -748,6 +993,15 @@ class _AiArtGenerationScreenState extends State<AiArtGenerationScreen> {
                           ),
                         ),
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'All prompts and generated images are screened for safety. Sexual, nude, or explicit content is strictly prohibited.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.darkGrey.withValues(alpha: 0.7),
+                      fontSize: 11,
                     ),
                   ),
                 ],

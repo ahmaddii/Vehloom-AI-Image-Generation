@@ -368,13 +368,16 @@ class _ProfileScreenState extends State<ProfileScreen>
         decoration: BoxDecoration(
           color: isPrimary
               ? AppColors.coral
-              : AppColors.creamLight.withOpacity(0.1),
+              : Colors.white.withOpacity(0.15),
+          border: isPrimary
+              ? null
+              : Border.all(color: Colors.white.withOpacity(0.3), width: 1),
           borderRadius: BorderRadius.circular(16),
         ),
         alignment: Alignment.center,
         child: Text(
           label,
-          style: TextStyle(
+          style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
             fontSize: 13,
@@ -775,14 +778,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                                                       : 'Follow',
                                                   !_isFollowing,
                                                   _toggleFollow,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: _buildActionButton(
-                                                  'Sign Out',
-                                                  false,
-                                                  _signOut,
                                                 ),
                                               ),
                                             ],

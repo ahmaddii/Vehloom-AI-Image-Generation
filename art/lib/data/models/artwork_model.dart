@@ -36,13 +36,15 @@ class ArtworkModel {
   factory ArtworkModel.fromJson(Map<String, dynamic> json) {
     // Check if profiles relation was loaded
     final profile = json['profiles'] as Map<String, dynamic>?;
-    
+
     // Check if likes/comments list/count aggregate was loaded
     int parsedLikes = 0;
     if (json['likes'] != null) {
       if (json['likes'] is List) {
         final list = json['likes'] as List;
-        if (list.isNotEmpty && list.first is Map && list.first['count'] != null) {
+        if (list.isNotEmpty &&
+            list.first is Map &&
+            list.first['count'] != null) {
           parsedLikes = list.first['count'] as int;
         } else {
           parsedLikes = list.length;
@@ -58,7 +60,9 @@ class ArtworkModel {
     if (json['comments'] != null) {
       if (json['comments'] is List) {
         final list = json['comments'] as List;
-        if (list.isNotEmpty && list.first is Map && list.first['count'] != null) {
+        if (list.isNotEmpty &&
+            list.first is Map &&
+            list.first['count'] != null) {
           parsedComments = list.first['count'] as int;
         } else {
           parsedComments = list.length;
@@ -74,7 +78,9 @@ class ArtworkModel {
     if (json['favorites'] != null) {
       if (json['favorites'] is List) {
         final list = json['favorites'] as List;
-        if (list.isNotEmpty && list.first is Map && list.first['count'] != null) {
+        if (list.isNotEmpty &&
+            list.first is Map &&
+            list.first['count'] != null) {
           parsedFavorites = list.first['count'] as int;
         } else {
           parsedFavorites = list.length;
@@ -97,9 +103,14 @@ class ArtworkModel {
       commentsCount: parsedComments,
       favoritesCount: parsedFavorites,
       createdAt: DateTime.parse(json['created_at'] as String),
-      authorUsername: profile?['username'] as String? ?? json['author_username'] as String?,
-      authorDisplayName: profile?['display_name'] as String? ?? json['author_display_name'] as String?,
-      authorAvatarUrl: profile?['avatar_url'] as String? ?? json['author_avatar_url'] as String?,
+      authorUsername:
+          profile?['username'] as String? ?? json['author_username'] as String?,
+      authorDisplayName:
+          profile?['display_name'] as String? ??
+          json['author_display_name'] as String?,
+      authorAvatarUrl:
+          profile?['avatar_url'] as String? ??
+          json['author_avatar_url'] as String?,
       aiTool: json['ai_tool'] as String?,
       aiPrompt: json['ai_prompt'] as String?,
     );
